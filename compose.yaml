@@ -1,0 +1,6 @@
+services:
+  ir:
+    build: .
+    volumes:
+      - ./data:/app/data:ro
+      - ./output:/app/build

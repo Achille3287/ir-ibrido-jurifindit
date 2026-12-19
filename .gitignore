@@ -1,0 +1,9 @@
+.gradle/
+build/
+.idea/
+.vscode/
+__pycache__/
+.venv/
+*.iml
+# Dataset ed embeddings reali non vanno versionati.
+data/jurifindit/
