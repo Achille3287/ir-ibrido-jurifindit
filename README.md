@@ -22,7 +22,7 @@ Il progetto è un'applicazione a riga di comando (CLI) sviluppata in Java. Utili
 | Fusione RRF | Implementata |
 | Metriche e report per query | Implementati |
 | Esportazione JuriFindIT | Implementata |
-| Test ed esperimenti su Mac mini | Eseguiti |
+| Test ed esperimenti | Eseguiti |
 | Valutazione su train e validation | Eseguita |
 | Analisi qualitativa, verifica di riproducibilità e relazione | Da completare |
 
