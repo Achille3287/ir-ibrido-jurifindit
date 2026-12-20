@@ -1,164 +1,142 @@
-# IR ibrido per documenti giuridici — prima versione
+Ricerca giuridica ibrida con Apache Lucene — JuriFindIT
+Progetto sperimentale di tirocinio universitario. Il titolo definitivo della tesi è da concordare con il docente.
 
-**Titolo del lavoro:** *Progettazione e valutazione di un sistema di Information Retrieval ibrido basato su ricerca lessicale e semantica*.
+Domanda di ricerca: «Ci sono casi in cui l'approccio lessicale ottiene risultati migliori di quello semantico?»
 
-Questa è una **prima implementazione sperimentale**, non una tesi conclusa. L'obiettivo è confrontare in maniera riproducibile:
+Il progetto confronta tre approcci sullo stesso corpus di documenti giuridici italiani:
 
-1. **BM25** (lessicale), con Apache Lucene;
-2. **embeddings** (semantico), con un encoder multilingue esterno e ricerca KNN in Lucene;
-3. **RRF** (ibrido), che combina le due graduatorie.
+BM25 (lessicale): Apache Lucene con ItalianAnalyzer.
+Ricerca semantica: embeddings del modello preaddestrato intfloat/multilingual-e5-small, ricercati con KNN in Lucene.
+Ricerca ibrida: Reciprocal Rank Fusion (RRF) delle classifiche BM25 e semantica.
+È un'applicazione sperimentale a riga di comando (CLI), non un sito web. Non viene addestrato alcun nuovo modello.
 
-La domanda di ricerca è: **«Ci sono casi in cui l'approccio lessicale ottiene risultati migliori?»**
+Stato del progetto
+Il motore Java, i test, l'indicizzazione BM25, la codifica semantica, la ricerca vettoriale e la fusione RRF sono stati implementati e verificati sul Mac Mini. Sono stati eseguiti esperimenti sia sul train (716 domande) sia sulla validation (179 domande) di JuriFindIT. Rimangono da rifinire verifiche di riproducibilità, documentazione tecnica e relazione universitaria. L'impostazione è in attesa di conferma da parte del docente.
 
-## Stato delle funzionalità
+Dati
+L'esportazione della versione utilizzata di JuriFindIT ha prodotto 23.617 record. Sono stati esclusi 159 nodi strutturali il cui campo content contiene file root node, ottenendo 23.458 documenti per tutti e tre gli approcci. Le domande sono 716 per il train e 179 per la validation; i giudizi di rilevanza provengono dal campo originale relevant_doc_ids.
 
-| Componente | Stato |
-| --- | --- |
-| Sorgenti Java/Gradle, CLI | Implementato |
-| Indicizzazione e ricerca BM25 | Implementato |
-| Ricerca semantica tramite embeddings reali importati | Implementato, richiede embeddings da generare |
-| Fusione RRF | Implementata |
-| Metriche e report per query | Implementati |
-| Esportazione JuriFindIT | Script incluso; scarica dataset all'esecuzione |
-| Addestramento encoder personalizzato | **Non previsto** |
-| Validazione su JuriFindIT reale | **Non ancora eseguita** |
+Lo script tools/export_jurifindit.py assegna ID progressivi come train-0001 e validation-0001 alle domande con ID mancante o None, lasciando invariati i giudizi di rilevanza. Questa correzione è stata verificata su dati di prova.
 
-**Ambiente richiesto:** Java 21+, Gradle 9.9.4+, Python 3.10+ per esportazione/embeddings, oppure Docker Compose per il solo motore Java. Il progetto non include il Gradle Wrapper perché non è stato possibile generarlo nell'ambiente di preparazione: con Gradle installato puoi eseguire `gradle wrapper` e poi usare `./gradlew`.
+Risultati sperimentali
+Le metriche sono calcolate a cutoff 10 e mediate sulle domande. I valori completi sono nei file results/train/summary.csv e results/validation/summary.csv.
 
-## Verifica iniziale: cosa e cosa non e stato eseguito
+Train (716 domande)
+Metodo	Recall@10	MRR@10	MAP@10	nDCG@10
+BM25	0,552	0,470	0,419	0,468
+Semantico E5	0,592	0,501	0,449	0,498
+Ibrido RRF	0,631	0,551	0,493	0,543
+Validation (179 domande)
+Metodo	Recall@10	MRR@10	MAP@10	nDCG@10
+BM25	0,533	0,431	0,387	0,437
+Semantico E5	0,538	0,444	0,401	0,448
+Ibrido RRF	0,591	0,530	0,480	0,524
+Casi in cui BM25 supera il semantico
+Confronto per domanda tramite AP@10, non Recall@10:
 
-- La struttura ZIP e i file del progetto sono stati ispezionati.
-- Le componenti Java senza dipendenze esterne (RRF e metriche) sono state verificate localmente.
-- Gli script Python sono stati sottoposti a verifica sintattica.
-- **La compilazione integrale con Lucene e i test JUnit non sono stati eseguiti** in questo ambiente, che non ha Gradle, Docker o accesso alle dipendenze online. Pertanto il funzionamento integrale deve ancora essere confermato sul PC.
-- Il progetto non include il Gradle Wrapper: usare Gradle installato oppure Docker Compose, con accesso a Internet al primo avvio.
+Esito	Train (716)	Validation (179)
+BM25 migliore	171	44
+Semantico migliore	187	47
+Parità	358	88
+Tra le 88 parità della validation, 48 hanno AP@10 pari a zero per entrambi i metodi. La parità nella metrica non implica classifiche identiche.
 
-## 1. Prova immediata: BM25 con documenti dimostrativi
+Interpretazione: in questi esperimenti il sistema ibrido presenta le medie migliori in tutte le metriche. BM25 supera comunque il semantico in una parte delle domande. Non è stato svolto un test di significatività statistica, e le cause dei vantaggi lessicali richiedono un'analisi qualitativa prudente.
 
-Apri la cartella in VS Code o nel tuo IDE e apri un terminale al suo interno.
-
-```bash
+Requisiti
+Java 21 (toolchain Gradle), Gradle installato (esperimenti con Gradle 9.9.4); Gradle Wrapper non incluso.
+Python con ambiente virtuale e pacchetti in tools/requirements.txt (ambiente sperimentale su Mac con Python 3.13).
+Connessione Internet per scaricare JuriFindIT e il modello E5; memoria e spazio libero sufficienti per la generazione degli embeddings.
+Preparazione su macOS / Linux
+git clone https://github.com/Achille3287/ir-ibrido-jurifindit.git
+cd ir-ibrido-jurifindit
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r tools/requirements.txt
 gradle test
+Su Windows, creare la venv con py -3 -m venv .venv e attivarla da PowerShell con .\.venv\Scripts\Activate.ps1.
+
+Verifica rapida con corpus demo
 gradle run --args='index --docs data/demo/corpus.jsonl --index build/demo-index'
 gradle run --args='search --index build/demo-index --query "sanzioni privacy"'
 gradle run --args='evaluate --index build/demo-index --questions data/demo/questions.jsonl --output build/demo-report'
-```
+I cinque documenti demo sono inventati e servono solo a verificare la pipeline.
 
-Il file `data/demo/corpus.jsonl` **non è un estratto reale del Codice penale**: è composto da cinque testi inventati per verificare la pipeline.
+Riprodurre gli esperimenti JuriFindIT
+Eseguire i comandi dalla radice del progetto con la venv attiva. La preparazione dei 23.458 embeddings è un'elaborazione sostanziale.
 
-## 2. Dataset vero JuriFindIT
-
-Prepara un ambiente Python e installa le librerie:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate                  # macOS/Linux
-python -m pip install -r tools/requirements.txt
+1. Esportazione del dataset
 python tools/export_jurifindit.py --output data/jurifindit
-```
+Produce corpus.jsonl, questions-train.jsonl e questions-validation.jsonl. La versione corrente dello script genera ID univoci per le domande senza ID. Negli esperimenti originali, prima della correzione dello script, erano stati creati manualmente questions-train-unique.jsonl e questions-validation-unique.jsonl con gli stessi ID progressivi.
 
-Su Windows, per attivare l'ambiente usa `.venv\\Scripts\\activate` da PowerShell (potrebbe essere necessario usare `Activate.ps1`).
+2. Creazione del corpus pulito
+Non è ancora presente uno script autonomo nel repository per questo filtraggio. Il comando utilizzato è:
 
-Vengono generati:
+python - <<'PY'
+import json
+from pathlib import Path
+base = Path('data/jurifindit')
+src, dst = base/'corpus.jsonl', base/'corpus-clean.jsonl'
+total = removed = kept = 0
+with src.open(encoding='utf-8') as fi, dst.open('w', encoding='utf-8') as fo:
+    for line in fi:
+        if not line.strip():
+            continue
+        d = json.loads(line)
+        total += 1
+        if 'file root node' in d.get('content', '').lower():
+            removed += 1
+            continue
+        fo.write(json.dumps(d, ensure_ascii=False) + '\n')
+        kept += 1
+print('Totali:', total, 'Esclusi:', removed, 'Conservati:', kept)
+PY
+Conteggi attesi per la versione utilizzata: 23.617 / 159 / 23.458. In caso di aggiornamenti della fonte, verificare di nuovo i conteggi e gli ID pertinenti.
 
-```text
-data/jurifindit/corpus.jsonl
-data/jurifindit/questions-train.jsonl
-data/jurifindit/questions-validation.jsonl
-```
+3. Embeddings dei documenti e delle query
+python tools/encode.py --input data/jurifindit/corpus-clean.jsonl --kind passage --output data/jurifindit/corpus-clean-vectors.jsonl --batch-size 8 --device cpu
+python tools/encode.py --input data/jurifindit/questions-train.jsonl --kind query --output data/jurifindit/questions-train-vectors.jsonl --batch-size 8 --device cpu
+python tools/encode.py --input data/jurifindit/questions-validation.jsonl --kind query --output data/jurifindit/questions-validation-vectors.jsonl --batch-size 8 --device cpu
+Il modello E5 utilizza i prefissi passage: e query: e produce vettori normalizzati. L'ID di ogni embedding deve coincidere con quello della domanda o documento corrispondente.
 
-Il corpus e le associazioni query–articoli provengono direttamente dalla fonte pubblica, senza etichette inventate.
+4. Indice Lucene e valutazione
+gradle run --args='index --docs data/jurifindit/corpus-clean.jsonl --index build/juri-bm25-clean'
+gradle run --args='index --docs data/jurifindit/corpus-clean.jsonl --vectors data/jurifindit/corpus-clean-vectors.jsonl --index build/juri-hybrid-clean'
+gradle run --args='evaluate --index build/juri-hybrid-clean --questions data/jurifindit/questions-train.jsonl --query-vectors data/jurifindit/questions-train-vectors.jsonl --output build/juri-comparison-train'
+gradle run --args='evaluate --index build/juri-hybrid-clean --questions data/jurifindit/questions-validation.jsonl --query-vectors data/jurifindit/questions-validation-vectors.jsonl --output build/juri-comparison-validation'
+L'output comprende summary.csv, per_query.csv, lexical_better_cases.csv. Quest'ultimo elenca i casi in cui Recall@10 BM25 > Recall@10 semantico, criterio diverso dal confronto AP@10 nelle tabelle sopra.
 
-Per costruire l'indice solo lessicale:
+5. Ricerca manuale
+gradle run --args='search --index build/juri-hybrid-clean --query "capitali e risorse economiche"'
+Per --mode semantic o --mode hybrid occorre prima codificare la stessa query, quindi indicare --query-id e --query-vectors. La CLI non genera automaticamente gli embeddings delle query libere.
 
-```bash
-gradle run --args='index --docs data/jurifindit/corpus.jsonl --index build/juri-bm25'
-gradle run --args='evaluate --index build/juri-bm25 --questions data/jurifindit/questions-validation.jsonl --output build/bm25-report'
-```
-
-## 3. Generare embeddings semantici veri
-
-Dopo l'installazione dei requirements Python:
-
-```bash
-python tools/encode.py --input data/jurifindit/corpus.jsonl --kind passage --output data/jurifindit/corpus-vectors.jsonl
-python tools/encode.py --input data/jurifindit/questions-validation.jsonl --kind query --output data/jurifindit/query-vectors-validation.jsonl
-```
-
-Questi comandi usano `intfloat/multilingual-e5-small`, producono embeddings normalizzati e scaricano il modello al primo utilizzo. Servono RAM, spazio e connettività. Sono embeddings generati da un **modello preaddestrato autentico**, non vettori casuali o simulazioni. Usare **lo stesso modello** per articoli e query. L'encoder può troncare testi lunghi; questo limite va discusso nella tesi.
-
-Indicizza il corpus con entrambe le rappresentazioni:
-
-```bash
-gradle run --args='index --docs data/jurifindit/corpus.jsonl --vectors data/jurifindit/corpus-vectors.jsonl --index build/juri-hybrid'
-```
-
-Confronta tutti e tre gli approcci sulle **medesime domande**:
-
-```bash
-gradle run --args='evaluate --index build/juri-hybrid --questions data/jurifindit/questions-validation.jsonl --query-vectors data/jurifindit/query-vectors-validation.jsonl --output build/juri-report'
-```
-
-Risultati generati nella cartella di output:
-
-- `summary.csv`: medie delle metriche per i tre sistemi;
-- `per_query.csv`: le misure di ogni query per ogni metodo;
-- `lexical_better_cases.csv`: domande in cui BM25 ha Recall@10 maggiore del sistema semantico.
-
-Per cercare una domanda specifica con la parte semantica, il testo di `--query` e l'ID `--query-id` devono riferirsi **alla stessa domanda codificata**:
-
-```bash
-gradle run --args='search --index build/juri-hybrid --query "Quali sanzioni per violazione della privacy?" --mode hybrid --query-id q1 --query-vectors data/jurifindit/query-vectors-validation.jsonl'
-```
-
-**L'ID `q1` qui è soltanto illustrativo** e deve essere sostituito con un ID effettivamente presente nel file di validazione; anche il testo deve coincidere con quella query. La CLI non crea automaticamente embeddings di nuove domande: usa quelli già generati. Per una query libera, creare una riga di query JSONL con un ID personalizzato, eseguire `encode.py --kind query` e usare quel file.
-
-## 4. Docker Compose (alternativa al Gradle locale)
-
-Se Docker è configurato:
-
-```bash
+Metodo e limiti
+BM25: ItalianAnalyzer e BM25Similarity in Apache Lucene 10.6.1.
+Semantico: KNN vettoriale con similarità coseno; encoder intfloat/multilingual-e5-small.
+Ibrido: RRF con k=60; in evaluate si recuperano 100 candidati per metodo prima della fusione.
+Valutazione: Recall@5/10, MRR@10, MAP@10, nDCG@10 con rilevanza binaria. L'AP@10 è normalizzata per min(numero documenti pertinenti, 10).
+Train per lo sviluppo, validation per il confronto conclusivo; non sono stati scelti nuovi parametri in funzione dei risultati della validation.
+Troncamento: E5 ha un limite configurato di 512 token. Nel corpus 3.335 documenti su 23.458 (14,22%) superano tale soglia. Tra i 2.067 documenti pertinenti distinti del train, 403 superano il limite e 182 delle 716 domande hanno almeno un pertinente lungo. Il troncamento è una possibile spiegazione di alcuni errori semantici, non la causa dimostrata di tutti.
+Riproducibilità: corpus reale, embeddings, modello scaricato e indici non sono versionati su GitHub (.gitignore). Dipendenze Python e revisioni dei dati/modello non sono tutte bloccate; per una riproduzione strettamente identica occorrerà fissarle e verificare il flusso su un secondo computer.
+Struttura del repository
+src/main/java/it/tesi/ir/       Motore Java e CLI
+src/test/                       Test JUnit
+tools/export_jurifindit.py      Esportazione JuriFindIT
+tools/encode.py                 Generazione embeddings E5
+data/demo/                      Corpus dimostrativo inventato
+docs/                           Piano e protocollo sperimentale
+results/train/                  Report misurati (train)
+results/validation/             Report misurati (validation)
+build/                          Indici e output locali, ignorati da Git
+data/jurifindit/                Corpus e embeddings, ignorati da Git
+Dockerfile, compose.yaml        Opzione di esecuzione Java in container
+Docker Compose (facoltativo)
 docker compose build
 docker compose run --rm ir index --docs data/demo/corpus.jsonl --index build/demo-index
 docker compose run --rm ir search --index build/demo-index --query "sanzioni privacy"
-```
+Il container esegue il motore Java, non la generazione degli embeddings Python. Gli indici del container sono persistenti in output/ sul computer.
 
-Gli indici e i report prodotti dal container sono persistenti in `output/` sul computer. Gli strumenti Python di esportazione e generazione embeddings vanno eseguiti sul computer host; il container compila ed esegue il motore Java.
-
-## 5. Struttura del progetto
-
-```text
-src/main/java/it/tesi/ir/
-    App.java                     CLI: index, search, evaluate
-    engine/LuceneEngine.java     BM25 e ricerca vettoriale
-    engine/RankFusion.java      fusione RRF
-    eval/Metrics.java           Recall, MRR, MAP, nDCG
-    io/Jsonl.java               importazione documenti, query e vettori
-    model/                      record dei dati
-src/test/                      test unitari
-tools/export_jurifindit.py    scarica ed esporta dataset pubblico
-tools/encode.py               crea embeddings con modello E5
-data/demo/                    testi inventati e query demo
-docs/PROTOCOLLO_SPERIMENTALE.md
-```
-
-## 6. Scelte metodologiche
-
-- L'analizzatore BM25 è `ItalianAnalyzer` di Lucene, che svolge l'analisi per testo italiano. La scelta dei filtri può essere verificata nella fase di sviluppo, ma non cambiata dopo aver valutato il set finale.
-- I punteggi **BM25** e **coseno** non sono direttamente confrontabili per semplice somma. RRF combina **posizioni** (ranks), non punteggi originali.
-- Per rendere il confronto equo, tutti i sistemi recuperano articoli dallo stesso corpus.
-- Metriche implementate: Recall@5, Recall@10, MRR@10, MAP@10, nDCG@10, con rilevanza binaria. Per MAP@10 è usato il denominatore `min(R,10)`. Vedi protocollo.
-- Non si addestra un encoder da zero né si implementano reti grafiche: sarebbe fuori ambito rispetto alla richiesta del relatore.
-- Le query di **train** sono per lo sviluppo; quelle di **validation** per la valutazione (non ottimizzare su validation e poi affermare di aver misurato un test indipendente).
-- Gli esperimenti di confronto e le analisi qualitative devono essere realmente eseguiti prima di scrivere risultati o conclusioni.
-
-## Trasparenza sui test effettuati
-
-In preparazione sono stati eseguiti con successo un test **Java puro** di RRF/metriche, la verifica sintattica degli script Python e il controllo del formato JSONL demo. **Non è stato possibile scaricare Gradle o Lucene in questo ambiente**: i test JUnit di integrazione inclusi nel progetto e la pipeline completa devono essere verificati sul tuo computer con `gradle test`. In particolare, questo pacchetto non contiene risultati scientifici già misurati.
-
-## Fonti
-
-- JuriFindIT: https://huggingface.co/datasets/jurifindit/JuriFindIT
-- Codice di riferimento: https://github.com/nikodallanoce/JuriFindIT
-- Articolo scientifico: https://aclanthology.org/2026.findings-eacl.221/
-- Apache Lucene: https://lucene.apache.org/core/
+Riferimenti
+Dataset JuriFindIT: https://huggingface.co/datasets/jurifindit/JuriFindIT
+Codice di riferimento: https://github.com/nikodallanoce/JuriFindIT
+Articolo sul dataset: https://aclanthology.org/2026.findings-eacl.221/
+Apache Lucene: https://lucene.apache.org/core/
