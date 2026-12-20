@@ -13,9 +13,18 @@ from datasets import load_dataset
 def export(rows, dest: Path, fields):
     dest.parent.mkdir(parents=True, exist_ok=True)
     with dest.open("w", encoding="utf-8") as fp:
-        for row in rows:
+        for n, row in enumerate(rows, start=1):
             record = {key: row.get(key) for key in fields}
-            record["id"] = str(record["id"])
+
+            raw_id = record.get("id")
+
+            if "question" in fields and (
+                raw_id is None or str(raw_id).strip().lower() in ("", "none")
+            ):
+                split = dest.stem.removeprefix("questions-")
+                record["id"] = f"{split}-{n:04d}"
+            else:
+                record["id"] = str(raw_id)
             if "relevant_doc_ids" in record:
                 record["relevant_doc_ids"] = [str(x) for x in (record["relevant_doc_ids"] or [])]
             fp.write(json.dumps(record, ensure_ascii=False) + "\n")
